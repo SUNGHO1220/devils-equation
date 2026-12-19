@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DEVIL'S EQUATION | 9칸 수식 추리 멀티플레이어</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #07090f;
+      --bg-panel: rgba(15, 19, 34, 0.82);
+      --bg-tile: #14192b;
+      --gold-primary: #d4af37;
+      --gold-bright: #f5d77f;
+      --tile-green: #10b981;
+      --tile-yellow: #f59e0b;
+      --tile-red: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      background-image:
+        radial-gradient(circle at 20% 0%, rgba(212, 175, 55, 0.12) 0%, transparent 45%),
+        radial-gradient(circle at 80% 100%, rgba(16, 185, 129, 0.08) 0%, transparent 45%);
+      color: #f3f4f6;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .font-display { font-family: 'Cinzel', serif; }
+    .font-mono-math { font-family: 'JetBrains Mono', monospace; }
+
+    .glass-card {
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+    }
+
+    .gold-text {
+      background: linear-gradient(135deg, #f9e596 0%, #d4af37 50%, #aa8220 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .gold-btn {
+      background: linear-gradient(135deg, #e5c158 0%, #c59b27 100%);
+      color: #090b12;
+      box-shadow: 0 4px 14px rgba(212, 175, 55, 0.28);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+    .gold-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      box-shadow: 0 6px 18px rgba(212, 175, 55, 0.4);
+    }
+    .gold-btn:active:not(:disabled) { transform: scale(0.97); }
+    .gold-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Board Tile Styling */
+    .tile {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-tile);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      color: #f8fafc;
+      transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+      transform-style: preserve-3d;
+    }
+
+    .tile.filled {
+      border-color: rgba(212, 175, 55, 0.48);
+      background: #1c2338;
+    }
+
+    .tile.active-cursor {
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 0 2px rgba(245, 215, 127, 0.3), inset 0 0 10px rgba(212, 175, 55, 0.18);
+      background: #232b45;
+    }
+
+    .tile.pop { animation: tilePop 0.14s ease-out; }
+
+    .tile.state-green {
+      background: linear-gradient(145deg, #10b981, #059669);
+      border-color: #34d399;
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(16, 185, 129, 0.35);
+    }
+
+    .tile.state-yellow {
+      background: linear-gradient(145deg, #f59e0b, #d97706);
+      border-color: #fbbf24;
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(245, 158, 11, 0.35);
+    }
+
+    .tile.state-red {
+      background: linear-gradient(145deg, #dc2626, #991b1b);
+      border-color: #f87171;
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(220, 38, 38, 0.3);
+    }
+
+    /* Mini pattern blocks for Live Leaderboard */
+    .mini-block {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .mini-block.green { background: #10b981; }
+    .mini-block.yellow { background: #f59e0b; }
+    .mini-block.red { background: #dc2626; }
+
+    @keyframes tilePop {
+      0% { transform: scale(0.92); }
+      50% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes rowShake {
+      0%, 100% { transform: translateX(0); }
+      15%, 55% { transform: translateX(-6px); }
+      35%, 75% { transform: translateX(6px); }
+    }
+    .shake { animation: rowShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+
+    @keyframes flipIn {
+      0% { transform: rotateX(0deg); }
+      49% { transform: rotateX(90deg); }
+      50% { transform: rotateX(90deg); }
+      100% { transform: rotateX(0deg); }
+    }
+    .flipping { animation: flipIn 0.46s ease-in-out forwards; }
+
+    @keyframes countdownPulse {
+      0% { transform: scale(0.5); opacity: 0; }
+      30% { transform: scale(1.15); opacity: 1; }
+      100% { transform: scale(1); opacity: 0.9; }
+    }
+    .countdown-anim { animation: countdownPulse 0.85s ease-out forwards; }
+
+    /* Keypad Button */
+    .key-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      background: #1a2033;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #f1f5f9;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+    .key-btn:hover { background: #252e47; border-color: rgba(212, 175, 55, 0.45); }
+    .key-btn:active { transform: translateY(1px) scale(0.96); }
+    .key-btn.op-key { background: #212840; color: #f5d77f; border-color: rgba(212, 175, 55, 0.25); }
+    .key-btn.key-green { background: linear-gradient(145deg, #10b981, #059669); border-color: #34d399; color: #fff; }
+    .key-btn.key-yellow { background: linear-gradient(145deg, #f59e0b, #d97706); border-color: #fbbf24; color: #fff; }
+    .key-btn.key-red { background: linear-gradient(145deg, #991b1b, #7f1d1d); border-color: rgba(248, 113, 113, 0.5); color: rgba(255,255,255,0.72); }
+
+    /* Active row duplicate indicator */
+    .key-btn.key-in-use {
+      opacity: 0.42;
+      position: relative;
+      box-shadow: inset 0 0 0 1.5px rgba(245, 215, 127, 0.7);
+    }
+    .key-btn.key-in-use::after {
+      content: '✓';
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      font-size: 9px;
+      line-height: 1;
+      color: #f5d77f;
+      font-weight: 800;
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.03); }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, 0.35); border-radius: 3px; }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-14 left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 pointer-events-none w-[92%] max-w-md"></div>
+
+  <!-- 3-2-1 Countdown Overlay -->
+  <div id="countdown-overlay" class="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex flex-col items-center justify-center hidden">
+    <div class="text-xs uppercase tracking-[0.3em] text-amber-300/80 mb-3">SIMULTANEOUS MATCH</div>
+    <div id="countdown-number" class="font-display font-extrabold text-8xl gold-text">3</div>
+    <div class="text-sm text-slate-400 mt-4">모든 참가자가 동시에 시작합니다</div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="w-full px-3 sm:px-5 pt-2 pb-1.5 flex items-center justify-between border-b border-amber-500/20 bg-slate-950/60 backdrop-blur-md shrink-0 z-20">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400/25 to-amber-600/10 border border-amber-400/40 flex items-center justify-center shadow-inner">
+        <span class="font-display font-bold text-amber-300 text-sm">D</span>
+      </div>
+      <div>
+        <h1 class="font-display font-bold text-sm sm:text-base tracking-wider gold-text leading-tight">DEVIL'S EQUATION</h1>
+        <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+          <span id="mode-badge" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">솔로 · 일반</span>
+          <span id="room-code-badge" class="hidden px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono-math font-semibold cursor-pointer" title="클릭하여 초대 링크 복사"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2.5">
+      <!-- Stats Pill -->
+      <div class="flex items-center gap-2 bg-slate-900/90 border border-slate-700/70 rounded-lg px-2.5 py-1 text-xs font-mono-math">
+        <div class="flex items-center gap-1" title="시도 횟수">
+          <span class="text-slate-400 text-[10px]">TRY</span>
+          <span id="attempt-display" class="text-amber-300 font-bold">0/6</span>
+        </div>
+        <div class="w-px h-3 bg-slate-700"></div>
+        <span id="timer-display" class="text-slate-200 font-semibold">00:00</span>
+      </div>
+
+      <!-- Action Buttons -->
+      <button id="btn-multi" class="px-2.5 h-8 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition flex items-center gap-1" title="실시간 멀티플레이">
+        <span>⚔️</span><span class="hidden sm:inline">멀티</span>
+      </button>
+      <button id="btn-stats" class="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-amber-300 flex items-center justify-center transition text-sm" title="전적 및 통계">📊</button>
+      <button id="btn-rules" class="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-amber-300 flex items-center justify-center transition text-sm font-bold" title="게임 규칙">?</button>
+      <button id="btn-new-game" class="px-2.5 h-8 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition">
+        모드
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile Compact Live Leaderboard Bar (Visible only in Multiplayer on < lg screens) -->
+  <div id="mobile-lb-bar" class="hidden lg:hidden w-full px-3 py-1.5 bg-slate-900/90 border-b border-amber-500/20 flex items-center justify-between text-xs shrink-0 cursor-pointer" onclick="openModal('modal-mobile-lb')">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <span id="mobile-lb-summary" class="text-slate-200 truncate font-medium">실시간 순위 불러오는 중...</span>
+    </div>
+    <span class="text-amber-300 text-[11px] font-semibold shrink-0 ml-2">전체 보기 ▾</span>
+  </div>
+
+  <!-- Main Content Layout: Left Game Area + Right Live Leaderboard (PC) -->
+  <div class="flex-1 w-full max-w-6xl mx-auto flex min-h-0 overflow-hidden">
+
+    <!-- Left / Center: Game Board + Keypad -->
+    <div class="flex-1 flex flex-col items-center justify-between min-h-0 px-2 sm:px-4 py-1.5">
+      <!-- Board Wrapper -->
+      <div id="board-wrapper" class="flex-1 w-full flex items-center justify-center min-h-0 py-1">
+        <div id="game-board" class="grid gap-1.5 w-full max-w-[500px] max-h-full">
+          <!-- Rows injected dynamically -->
+        </div>
+      </div>
+
+      <!-- On-Screen Keypad -->
+      <section class="w-full max-w-[540px] pt-1 pb-1.5 shrink-0">
+        <div class="glass-card rounded-xl p-1.5 sm:p-2 shadow-xl">
+          <div class="grid grid-cols-10 gap-1 sm:gap-1.5 mb-1.5" id="keypad-digits"></div>
+          <div class="grid grid-cols-10 gap-1 sm:gap-1.5" id="keypad-ops"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Panel: PC Live Leaderboard (Visible on lg+ when in Multiplayer) -->
+    <aside id="desktop-lb-panel" class="hidden lg:hidden w-80 xl:w-96 border-l border-amber-500/20 bg-slate-950/50 backdrop-blur-md flex-col min-h-0 shrink-0">
+      <div class="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h2 class="font-bold text-sm text-amber-300 tracking-wide">LIVE LEADERBOARD</h2>
+        </div>
+        <span id="desktop-lb-count" class="text-xs text-slate-400 font-mono-math">0명</span>
+      </div>
+      <div id="desktop-lb-list" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2">
+        <!-- Player cards injected here -->
+      </div>
+      <div class="p-3 border-t border-slate-800/80 flex gap-2">
+        <button onclick="copyInviteLink()" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 font-medium transition">
+          🔗 초대 링크 복사
+        </button>
+        <button onclick="leaveMultiplayerRoom()" class="px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/30 text-xs text-rose-300 font-medium transition">
+          나가기
+        </button>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Mode Selection Modal -->
+  <div id="modal-mode" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="glass-card rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="font-display font-bold text-lg gold-text">GAME MODE</h2>
+        <button onclick="closeModal('modal-mode')" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-2.5 max-h-[80dvh] overflow-y-auto custom-scroll">
+        <!-- Realtime Multiplayer -->
+        <button onclick="closeModal('modal-mode'); openModal('modal-mp-entry');" class="w-full text-left p-3.5 rounded-xl bg-gradient-to-r from-emerald-950/80 to-slate-900/90 hover:from-emerald-900/80 border border-emerald-500/40 transition group">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-bold text-emerald-300">⚔️ 실시간 멀티플레이어 방</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-semibold">P2P 동시 경쟁</span>
+          </div>
+          <p class="text-xs text-slate-300">방 코드를 공유해 여러 명이 3-2-1 동시에 같은 문제를 풀고 실시간 순위를 겨룹니다.</p>
+        </button>
+
+        <!-- Daily Challenge -->
+        <button onclick="startDailyMode()" class="w-full text-left p-3.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/35 transition">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-bold text-amber-300">📅 오늘의 문제 (전 세계 공통)</span>
+            <span id="daily-date-label" class="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 font-mono-math"></span>
+          </div>
+          <p class="text-xs text-slate-300">매일 바뀌는 공통 시드 문제에 도전하고 결과를 채팅방에 공유하세요.</p>
+        </button>
+
+        <!-- Seed Challenge -->
+        <div class="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-bold text-slate-100 text-sm">🔗 시드(문제 코드) 동시 대결</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">서버 불필요</span>
+          </div>
+          <p class="text-xs text-slate-400 mb-2.5">같은 문제 코드를 입력하거나 링크를 공유해 방화벽 없이도 동일한 문제를 풉니다.</p>
+          <div class="flex gap-2">
+            <input id="seed-input" type="text" maxlength="12" placeholder="코드 입력 (예: DEVIL7)" class="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-xs font-mono-math uppercase text-white" />
+            <button onclick="startSeedModeFromInput()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition">도전</button>
+            <button onclick="createAndShareSeed()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 text-xs font-semibold transition" title="랜덤 시드 생성 및 링크 복사">생성</button>
+          </div>
+        </div>
+
+        <!-- Solo Practice -->
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button onclick="startSoloMode('normal')" class="text-left p-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700 hover:border-amber-400/50 transition">
+            <div class="font-bold text-slate-100 text-sm mb-0.5">솔로 · 일반</div>
+            <div class="text-[11px] text-emerald-400 font-medium mb-1">6회 시도 · + - * /</div>
+            <p class="text-[11px] text-slate-400">사칙연산 9칸 추리</p>
+          </button>
+          <button onclick="startSoloMode('hard')" class="text-left p-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700 hover:border-amber-400/50 transition">
+            <div class="font-bold text-slate-100 text-sm mb-0.5">솔로 · 하드</div>
+            <div class="text-[11px] text-amber-400 font-medium mb-1">5회 시도 · ^ 포함</div>
+            <p class="text-[11px] text-slate-400">거듭제곱 포함 고난도</p>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Multiplayer Entry Modal (Create / Join) -->
+  <div id="modal-mp-entry" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="glass-card rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="font-bold text-base text-emerald-300">⚔️ 실시간 멀티플레이어</h2>
+        <button onclick="closeModal('modal-mp-entry')" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1.5">내 닉네임</label>
+          <input id="mp-nickname" type="text" maxlength="12" placeholder="닉네임을 입력하세요" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-white" />
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 pt-1">
+          <button id="btn-create-room" onclick="createMultiplayerRoom()" class="w-full py-3 rounded-xl font-bold text-sm gold-btn">
+            방 만들기 (호스트)
+          </button>
+
+          <div class="relative flex items-center py-1">
+            <div class="flex-grow border-t border-slate-800"></div>
+            <span class="flex-shrink mx-3 text-[11px] text-slate-500">또는 방 코드로 참가</span>
+            <div class="flex-grow border-t border-slate-800"></div>
+          </div>
+
+          <div class="flex gap-2">
+            <input id="mp-room-code-input" type="text" maxlength="6" placeholder="6자리 방 코드" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-emerald-400 focus:outline-none font-mono-math text-sm uppercase tracking-widest text-center text-white" />
+            <button id="btn-join-room" onclick="joinMultiplayerRoom()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
+              참가
+            </button>
+          </div>
+        </div>
+        <p id="mp-entry-status" class="text-xs text-center text-slate-400 min-h-[16px]"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Multiplayer Lobby Modal -->
+  <div id="modal-mp-lobby" class="fixed inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
+    <div class="glass-card rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="font-bold text-base text-amber-300">대기실 (LOBBY)</h2>
+          <div class="flex items-center gap-2 mt-0.5">
+            <span class="text-xs text-slate-400">방 코드:</span>
+            <span id="lobby-room-code" class="font-mono-math font-bold text-sm text-emerald-300 tracking-widest">------</span>
+            <button onclick="copyInviteLink()" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition">링크 복사</button>
+          </div>
+        </div>
+        <button onclick="leaveMultiplayerRoom()" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 text-xs border border-rose-500/30">나가기</button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto custom-scroll">
+        <!-- Players List -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-300">접속한 참가자</span>
+            <span id="lobby-player-count" class="text-xs font-mono-math text-emerald-400">1명</span>
+          </div>
+          <div id="lobby-player-list" class="space-y-1.5 max-h-36 overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+
+        <!-- Host Controls -->
+        <div id="lobby-host-controls" class="space-y-3 pt-2 border-t border-slate-800 hidden">
+          <div class="text-xs font-semibold text-amber-300">방장 출제 설정</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="host-opt-normal" onclick="selectHostSource('normal')" class="py-2 rounded-lg text-xs font-semibold border transition bg-amber-500/20 border-amber-400 text-amber-200">자동 · 일반</button>
+            <button id="host-opt-hard" onclick="selectHostSource('hard')" class="py-2 rounded-lg text-xs font-semibold border transition bg-slate-900 border-slate-700 text-slate-400">자동 · 하드(^)</button>
+            <button id="host-opt-custom" onclick="selectHostSource('custom')" class="py-2 rounded-lg text-xs font-semibold border transition bg-slate-900 border-slate-700 text-slate-400">직접 출제</button>
+          </div>
+
+          <!-- Custom Equation Box (Host only when custom selected) -->
+          <div id="host-custom-box" class="hidden space-y-2 bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+            <input id="host-custom-input" type="text" maxlength="9" autocomplete="off" placeholder="9칸 중복 없는 등식 (예: 5^2+7=4*8)" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none font-mono-math text-sm tracking-widest text-center text-white" />
+            <div id="host-custom-status" class="text-[11px] text-center text-slate-400">9칸을 모두 채워주세요 (0/9)</div>
+          </div>
+
+          <button id="btn-host-start" onclick="hostStartMultiplayerGame()" class="w-full py-3 rounded-xl font-bold text-sm gold-btn">
+            🚀 모든 참가자 동시 게임 시작
+          </button>
+        </div>
+
+        <!-- Guest Waiting Message -->
+        <div id="lobby-guest-wait" class="text-center py-4 bg-slate-900/60 rounded-xl border border-slate-800 hidden">
+          <div class="text-sm text-slate-200 font-medium mb-1">방장이 게임을 시작할 때까지 대기 중...</div>
+          <div class="text-xs text-slate-400">시작되면 3-2-1 카운트다운 후 동시에 진행됩니다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Mobile Full Live Leaderboard Modal -->
+  <div id="modal-mobile-lb" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="glass-card rounded-2xl w-full max-w-md max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="font-bold text-sm text-amber-300">LIVE LEADERBOARD</h2>
+        <button onclick="closeModal('modal-mobile-lb')" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div id="mobile-lb-list" class="p-4 space-y-2 overflow-y-auto custom-scroll flex-1"></div>
+      <div class="p-3 border-t border-slate-800 flex gap-2">
+        <button onclick="copyInviteLink()" class="flex-1 py-2 rounded-lg bg-slate-800 text-xs text-slate-200 font-medium">🔗 초대 링크 복사</button>
+        <button onclick="closeModal('modal-mobile-lb'); leaveMultiplayerRoom();" class="px-4 py-2 rounded-lg bg-rose-950/70 text-xs text-rose-300 font-medium">방 나가기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Game Over / Result Modal -->
+  <div id="modal-result" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="glass-card rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-800 text-center shrink-0">
+        <div id="result-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold mb-1"></div>
+        <h2 id="result-title" class="font-display font-bold text-xl gold-text">VICTORY</h2>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto custom-scroll">
+        <!-- Answer Reveal -->
+        <div class="text-center">
+          <div class="text-[11px] text-slate-400 uppercase tracking-wider mb-1.5">정답 수식</div>
+          <div id="result-answer-tiles" class="grid grid-cols-9 gap-1 max-w-[340px] mx-auto"></div>
+        </div>
+
+        <!-- Solo Stats OR Multiplayer Final Standings -->
+        <div id="result-stats" class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 text-sm"></div>
+
+        <!-- Actions -->
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button onclick="copyResultEmoji()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-semibold transition">
+            📋 결과 이모지 복사
+          </button>
+          <button id="btn-result-primary" onclick="handleResultPrimaryAction()" class="py-2.5 rounded-xl font-bold text-xs gold-btn">
+            다시 하기
+          </button>
+        </div>
+        <button onclick="closeModal('modal-result'); openModal('modal-mode');" class="w-full py-1.5 rounded-xl text-xs text-slate-400 hover:text-amber-300 transition">
+          다른 모드 선택하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Rules Modal -->
+  <div id="modal-rules" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="glass-card rounded-2xl w-full max-w-md max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <h2 class="font-bold text-base text-amber-300">게임 규칙 안내</h2>
+        <button onclick="closeModal('modal-rules')" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto custom-scroll text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <p>
+          숨겨진 <strong class="text-white">9칸 수식</strong>을 추리하는 두뇌 게임입니다. <strong class="text-amber-300">시도 횟수가 적을수록</strong>, 동률이면 <strong class="text-amber-300">소요 시간이 짧을수록</strong> 승리합니다.
+        </p>
+
+        <div class="space-y-2 bg-slate-900/70 p-3.5 rounded-xl border border-slate-800">
+          <div class="font-semibold text-white text-xs">핵심 규칙</div>
+          <ul class="list-disc list-inside space-y-1 text-xs text-slate-300">
+            <li><strong class="text-amber-300">중복 사용 불가</strong>: 9칸 내에 같은 숫자나 기호는 <strong>딱 한 번만</strong> 사용할 수 있습니다.</li>
+            <li><strong>자유 제출</strong>: 입력 시 좌우 변 계산이 틀려도 중복 없이 9칸만 채우면 즉시 제출되며 색상으로만 결과를 알려줍니다.</li>
+            <li><strong>정답 수식</strong>: 출제되는 정답은 연산 우선순위(<code class="text-amber-300">^ → *,/ → +,-</code>)와 등호(<code class="text-amber-300">=</code>)가 성립하는 중복 없는 9칸 식입니다.</li>
+            <li><strong>멀티플레이</strong>: 방 코드를 공유하면 모든 참가자가 동시에 시작하며, 실시간 리더보드에는 스포일러 방지를 위해 색상 패턴만 공유됩니다.</li>
+          </ul>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-semibold text-white text-xs">색상 피드백</div>
+          <div class="flex items-center gap-3">
+            <span class="w-7 h-7 rounded-md state-green tile shrink-0 text-xs">7</span>
+            <span class="text-xs"><strong class="text-emerald-400">초록색</strong>: 정답에 포함되며 <strong>자리까지 일치</strong></span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="w-7 h-7 rounded-md state-yellow tile shrink-0 text-xs">+</span>
+            <span class="text-xs"><strong class="text-amber-400">노란색</strong>: 정답에 포함되지만 <strong>자리가 틀림</strong></span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="w-7 h-7 rounded-md state-red tile shrink-0 text-xs">4</span>
+            <span class="text-xs"><strong class="text-rose-400">빨간색</strong>: 정답에 <strong>전혀 없음</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Stats Modal -->
+  <div id="modal-stats" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="glass-card rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="font-bold text-base text-amber-300">솔로 전적 및 통계</h2>
+        <button onclick="closeModal('modal-stats')" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+            <div id="stat-played" class="text-lg font-bold font-mono-math text-white">0</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">플레이</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+            <div id="stat-winrate" class="text-lg font-bold font-mono-math text-emerald-400">0%</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">승률</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+            <div id="stat-best" class="text-lg font-bold font-mono-math text-amber-300">-</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">최소 시도</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+            <div id="stat-streak" class="text-lg font-bold font-mono-math text-sky-400">0</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">연승</div>
+          </div>
+        </div>
+        <button onclick="resetStats()" class="w-full py-2 rounded-xl bg-slate-800/80 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-xs text-slate-400 hover:text-rose-300 transition">
+          전적 초기화
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================
+     * 1. CONSTANTS & GLOBAL STATE
+     * ========================================================= */
+    const COLS = 9;
+    const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+    const OPS = ['+', '-', '*', '/', '^', '='];
+    const VALID_CHARS = new Set([...DIGITS, ...OPS]);
+    const PEER_PREFIX = 'DEVILS-EQ-V2-';
+
+    const state = {
+      mode: 'solo',          // 'solo' | 'daily' | 'seed' | 'multiplayer'
+      difficulty: 'normal',  // 'normal' | 'hard'
+      maxRows: 6,            // normal: 6, hard: 5
+      seedCode: '',
+      target: '',
+      board: [],
+      evaluations: [],
+      currentRow: 0,
+      currentCol: 0,
+      keyStates: {},
+      isGameOver: false,
+      isAnimating: false,
+      timerInterval: null,
+      elapsedSeconds: 0,
+      startTimeMs: 0
+    };
+
+    const mp = {
+      active: false,
+      isHost: false,
+      peer: null,
+      roomCode: '',
+      myId: '',
+      myName: '',
+      hostConn: null,
+      connections: {},       // host only: peerId -> DataConnection
+      players: {},           // peerId -> { id, name, isHost, status, attempts, time, lastPattern }
+      hostSource: 'normal',  // 'normal' | 'hard' | 'custom'
+      roundNumber: 0
+    };
+
+    /* =========================================================
+     * 2. SEEDED PRNG (Mulberry32 + FNV-1a Hash)
+     * ========================================================= */
+    function hashString(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function createPRNG(seedStr) {
+      let a = hashString(String(seedStr));
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function randIntWithRng(rng, min, max) {
+      return Math.floor(rng() * (max - min + 1)) + min;
+    }
+
+    /* =========================================================
+     * 3. MATHEMATICAL PARSER & VALIDATOR (Target & Custom)
+     * ========================================================= */
+    function evaluateExpression(expr) {
+      if (!expr) return { ok: false, error: '수식이 비어 있습니다.' };
+      const tokens = [];
+      let i = 0;
+      while (i < expr.length) {
+        const ch = expr[i];
+        if (ch >= '0' && ch <= '9') {
+          let numStr = '';
+          while (i < expr.length && expr[i] >= '0' && expr[i] <= '9') {
+            numStr += expr[i++];
+          }
+          if (numStr.length > 1 && numStr[0] === '0') {
+            return { ok: false, error: '선행 0은 사용할 수 없습니다.' };
+          }
+          tokens.push({ type: 'num', value: parseInt(numStr, 10) });
+        } else if ('+-*/^'.includes(ch)) {
+          tokens.push({ type: 'op', value: ch });
+          i++;
+        } else {
+          return { ok: false, error: `허용되지 않는 문자(${ch})` };
+        }
+      }
+
+      if (tokens.length === 0 || tokens[0].type !== 'num' || tokens[tokens.length - 1].type !== 'num') {
+        return { ok: false, error: '연산자 위치가 올바르지 않습니다.' };
+      }
+      for (let t = 0; t < tokens.length; t++) {
+        if (tokens[t].type !== (t % 2 === 0 ? 'num' : 'op')) {
+          return { ok: false, error: '연산자가 연속으로 올 수 없습니다.' };
+        }
+      }
+
+      let pos = 0;
+      function parseAddSub() {
+        let left = parseMulDiv();
+        if (!left.ok) return left;
+        while (pos < tokens.length && (tokens[pos].value === '+' || tokens[pos].value === '-')) {
+          const op = tokens[pos++].value;
+          const right = parseMulDiv();
+          if (!right.ok) return right;
+          left.value = op === '+' ? left.value + right.value : left.value - right.value;
+        }
+        return left;
+      }
+      function parseMulDiv() {
+        let left = parsePow();
+        if (!left.ok) return left;
+        while (pos < tokens.length && (tokens[pos].value === '*' || tokens[pos].value === '/')) {
+          const op = tokens[pos++].value;
+          const right = parsePow();
+          if (!right.ok) return right;
+          if (op === '*') left.value *= right.value;
+          else {
+            if (Math.abs(right.value) < 1e-12) return { ok: false, error: '0으로 나눌 수 없습니다.' };
+            left.value /= right.value;
+          }
+        }
+        return left;
+      }
+      function parsePow() {
+        let base = { ok: true, value: tokens[pos++].value };
+        if (pos < tokens.length && tokens[pos].value === '^') {
+          pos++;
+          const exp = parsePow();
+          if (!exp.ok) return exp;
+          if (exp.value > 20 || exp.value < -10) return { ok: false, error: '지수가 너무 큽니다.' };
+          const res = Math.pow(base.value, exp.value);
+          if (!Number.isFinite(res)) return { ok: false, error: '유효하지 않은 계산입니다.' };
+          return { ok: true, value: res };
+        }
+        return base;
+      }
+
+      const res = parseAddSub();
+      if (!res.ok || !Number.isFinite(res.value)) return { ok: false, error: '계산 오류' };
+      return res;
+    }
+
+    function validateEquation(eqStr) {
+      if (eqStr.length !== COLS) return { valid: false, error: '9칸을 모두 채워야 합니다.' };
+      if (new Set(eqStr).size !== COLS) return { valid: false, error: '같은 숫자나 기호는 1번만 사용 가능합니다.' };
+      const parts = eqStr.split('=');
+      if (parts.length !== 2 || !parts[0] || !parts[1]) return { valid: false, error: '등호(=)가 정확히 1개 필요합니다.' };
+
+      const lhs = evaluateExpression(parts[0]);
+      if (!lhs.ok) return { valid: false, error: `좌변: ${lhs.error}` };
+      const rhs = evaluateExpression(parts[1]);
+      if (!rhs.ok) return { valid: false, error: `우변: ${rhs.error}` };
+
+      if (Math.abs(lhs.value - rhs.value) > 1e-9) {
+        return { valid: false, error: `좌변(${Number(lhs.value.toFixed(2))}) ≠ 우변(${Number(rhs.value.toFixed(2))})` };
+      }
+      return { valid: true, value: lhs.value };
+    }
+
+    /* =========================================================
+     * 4. SEEDED 9-TILE UNIQUE EQUATION GENERATOR
+     * ========================================================= */
+    const FALLBACK_NORMAL = [
+      '12*3+9=45', '14*2+9=37', '16*2+7=39', '17*2+5=39', '19*2+7=45',
+      '27/3+5=14', '36/4+8=17', '48/6+9=17', '54/6+8=17', '72/8+5=14',
+      '96/8+5=17', '63/7+5=14', '28+17=5*9', '18+27=5*9', '95-47=6*8',
+      '84-39=5*9', '73-28=5*9', '61-29=4*8', '52-16=4*9', '81-39=6*7'
+    ].filter(e => validateEquation(e).valid);
+
+    const FALLBACK_HARD = [
+      '2^5+17=49', '2^5+37=69', '2^5+46=78', '2^5+49=81', '2^5+61=93',
+      '2^5+39=71', '3^4-19=62', '2^6-19=45', '2^6-15=49', '5^2+18=43',
+      '5^2+39=64', '5^2+48=73', '2^5-8=4*6', '5^2-7=3*6', '5^2+7=4*8',
+      '4^2+5=3*7', '3^4-25=56', '6^2-17=19', '7^2-13=36', '8^2-15=49'
+    ].filter(e => validateEquation(e).valid);
+
+    function generateEquation(difficulty, seedStr = null) {
+      const rng = seedStr ? createPRNG(seedStr + ':' + difficulty) : Math.random;
+      for (let i = 0; i < 600; i++) {
+        let eq = '';
+        if (difficulty === 'hard') {
+          const p = randIntWithRng(rng, 0, 5);
+          if (p === 0) {
+            const a = randIntWithRng(rng, 2, 5), b = randIntWithRng(rng, 2, 4);
+            const d = randIntWithRng(rng, 2, 9), e = randIntWithRng(rng, 2, 9);
+            const c = d * e - Math.pow(a, b);
+            if (c > 0 && c < 100) eq = `${a}^${b}+${c}=${d}*${e}`;
+          } else if (p === 1) {
+            const a = randIntWithRng(rng, 2, 6), b = randIntWithRng(rng, 2, 4);
+            const d = randIntWithRng(rng, 2, 9), e = randIntWithRng(rng, 2, 9);
+            const c = Math.pow(a, b) - d * e;
+            if (c > 0 && c < 100) eq = `${a}^${b}-${c}=${d}*${e}`;
+          } else if (p === 2) {
+            const a = randIntWithRng(rng, 2, 6), b = randIntWithRng(rng, 2, 4);
+            const c = randIntWithRng(rng, 10, 89);
+            eq = `${a}^${b}+${c}=${Math.pow(a, b) + c}`;
+          } else if (p === 3) {
+            const a = randIntWithRng(rng, 2, 7), b = randIntWithRng(rng, 2, 4);
+            const pw = Math.pow(a, b), c = randIntWithRng(rng, 10, 89);
+            if (pw > c) eq = `${a}^${b}-${c}=${pw - c}`;
+          } else if (p === 4) {
+            const a = randIntWithRng(rng, 2, 5), b = randIntWithRng(rng, 2, 4), c = randIntWithRng(rng, 2, 9);
+            eq = `${a}^${b}*${c}=${Math.pow(a, b) * c}`;
+          } else {
+            const b = randIntWithRng(rng, 2, 6), c = randIntWithRng(rng, 2, 3);
+            const pw = Math.pow(b, c);
+            const a = randIntWithRng(rng, pw + 10, 99);
+            if (a <= 99) eq = `${a}-${b}^${c}=${a - pw}`;
+          }
+        } else {
+          const p = randIntWithRng(rng, 0, 5);
+          if (p === 0) {
+            const a = randIntWithRng(rng, 11, 25), b = randIntWithRng(rng, 2, 6), c = randIntWithRng(rng, 1, 9);
+            eq = `${a}*${b}+${c}=${a * b + c}`;
+          } else if (p === 1) {
+            const a = randIntWithRng(rng, 11, 25), b = randIntWithRng(rng, 2, 6), c = randIntWithRng(rng, 1, 9);
+            if (a * b - c > 0) eq = `${a}*${b}-${c}=${a * b - c}`;
+          } else if (p === 2) {
+            const b = randIntWithRng(rng, 2, 9), q = randIntWithRng(rng, 4, 15), c = randIntWithRng(rng, 1, 9);
+            const a = b * q;
+            if (a >= 10 && a <= 99) eq = `${a}/${b}+${c}=${q + c}`;
+          } else if (p === 3) {
+            const c = randIntWithRng(rng, 4, 9), d = randIntWithRng(rng, 4, 9);
+            const prod = c * d, a = randIntWithRng(rng, 10, prod - 10), b = prod - a;
+            if (a >= 10 && b >= 10) eq = `${a}+${b}=${c}*${d}`;
+          } else if (p === 4) {
+            const b = randIntWithRng(rng, 2, 9), c = randIntWithRng(rng, 2, 9);
+            const prod = b * c, a = randIntWithRng(rng, prod + 10, 99);
+            if (a <= 99) eq = `${a}-${b}*${c}=${a - prod}`;
+          } else {
+            const a = randIntWithRng(rng, 25, 95), b = randIntWithRng(rng, 25, 95);
+            if (a + b >= 100) eq = `${a}+${b}=${a + b}`;
+          }
+        }
+        if (eq.length === COLS && validateEquation(eq).valid) return eq;
+      }
+      const pool = difficulty === 'hard' ? FALLBACK_HARD : FALLBACK_NORMAL;
+      return pool[randIntWithRng(rng, 0, pool.length - 1)];
+    }
+
+    /* =========================================================
+     * 5. GUESS EVALUATION
+     * ========================================================= */
+    function evaluateGuess(guess, target) {
+      const result = Array(COLS).fill('red');
+      const remaining = {};
+      for (let i = 0; i < COLS; i++) {
+        if (guess[i] === target[i]) result[i] = 'green';
+        else remaining[target[i]] = (remaining[target[i]] || 0) + 1;
+      }
+      for (let i = 0; i < COLS; i++) {
+        if (result[i] === 'green') continue;
+        if (remaining[guess[i]] > 0) {
+          result[i] = 'yellow';
+          remaining[guess[i]]--;
+        }
+      }
+      return result;
+    }
+
+    const KEY_PRIORITY = { red: 1, yellow: 2, green: 3 };
+    function updateKeyState(ch, newState) {
+      const cur = state.keyStates[ch];
+      if (!cur || KEY_PRIORITY[newState] > KEY_PRIORITY[cur]) {
+        state.keyStates[ch] = newState;
+      }
+    }
+
+    /* =========================================================
+     * 6. BOARD & KEYPAD RENDERING
+     * ========================================================= */
+    function buildBoardDOM() {
+      const boardEl = document.getElementById('game-board');
+      boardEl.innerHTML = '';
+      boardEl.style.gridTemplateRows = `repeat(${state.maxRows}, minmax(0, 1fr))`;
+
+      for (let r = 0; r < state.maxRows; r++) {
+        const rowEl = document.createElement('div');
+        rowEl.id = `row-${r}`;
+        rowEl.className = 'grid grid-cols-9 gap-1 sm:gap-1.5';
+        for (let c = 0; c < COLS; c++) {
+          const tileEl = document.createElement('button');
+          tileEl.type = 'button';
+          tileEl.id = `tile-${r}-${c}`;
+          tileEl.className = 'tile aspect-square w-full text-base sm:text-xl md:text-2xl cursor-pointer focus:outline-none';
+          tileEl.addEventListener('click', () => handleTileClick(r, c));
+          rowEl.appendChild(tileEl);
+        }
+        boardEl.appendChild(rowEl);
+      }
+      fitBoardSize();
+    }
+
+    function fitBoardSize() {
+      const wrapper = document.getElementById('board-wrapper');
+      const boardEl = document.getElementById('game-board');
+      if (!wrapper || !boardEl) return;
+      const availH = wrapper.clientHeight;
+      const availW = wrapper.clientWidth;
+      const maxWidthByHeight = Math.floor((availH - 8) * (COLS / state.maxRows));
+      const finalWidth = Math.min(availW, maxWidthByHeight, 520);
+      boardEl.style.maxWidth = `${Math.max(260, finalWidth)}px`;
+    }
+
+    function buildKeypadDOM() {
+      const digitsEl = document.getElementById('keypad-digits');
+      const opsEl = document.getElementById('keypad-ops');
+      digitsEl.innerHTML = '';
+      opsEl.innerHTML = '';
+
+      DIGITS.forEach(d => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.key = d;
+        btn.className = 'key-btn h-10 sm:h-11 text-sm sm:text-base';
+        btn.textContent = d;
+        btn.addEventListener('click', () => handleInputChar(d));
+        digitsEl.appendChild(btn);
+      });
+
+      OPS.forEach(op => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.key = op;
+        btn.className = 'key-btn op-key h-10 sm:h-11 text-sm sm:text-lg';
+        btn.textContent = op;
+        btn.addEventListener('click', () => handleInputChar(op));
+        opsEl.appendChild(btn);
+      });
+
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'key-btn col-span-2 h-10 sm:h-11 text-sm sm:text-base bg-slate-800 text-rose-300 border-rose-500/25';
+      backBtn.innerHTML = '⌫';
+      backBtn.addEventListener('click', handleBackspace);
+      opsEl.appendChild(backBtn);
+
+      const enterBtn = document.createElement('button');
+      enterBtn.type = 'button';
+      enterBtn.className = 'col-span-2 h-10 sm:h-11 rounded-lg font-bold text-xs sm:text-sm gold-btn';
+      enterBtn.textContent = 'ENTER';
+      enterBtn.addEventListener('click', handleSubmit);
+      opsEl.appendChild(enterBtn);
+    }
+
+    function renderBoard() {
+      for (let r = 0; r < state.maxRows; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const tile = document.getElementById(`tile-${r}-${c}`);
+          if (!tile) continue;
+          const ch = state.board[r][c];
+          tile.textContent = ch;
+          tile.classList.remove('filled', 'active-cursor', 'state-green', 'state-yellow', 'state-red');
+
+          if (r < state.evaluations.length) {
+            tile.classList.add(`state-${state.evaluations[r][c]}`);
+          } else {
+            if (ch) tile.classList.add('filled');
+            if (!state.isGameOver && r === state.currentRow && c === state.currentCol) {
+              tile.classList.add('active-cursor');
+            }
+          }
+        }
+      }
+      document.getElementById('attempt-display').textContent = `${state.evaluations.length}/${state.maxRows}`;
+    }
+
+    function renderKeypad() {
+      const currentRowChars = !state.isGameOver && state.board[state.currentRow]
+        ? new Set(state.board[state.currentRow].filter(Boolean))
+        : new Set();
+
+      document.querySelectorAll('.key-btn[data-key]').forEach(btn => {
+        const key = btn.dataset.key;
+        btn.classList.remove('key-green', 'key-yellow', 'key-red', 'key-in-use');
+        const st = state.keyStates[key];
+        if (st) btn.classList.add(`key-${st}`);
+        if (currentRowChars.has(key)) btn.classList.add('key-in-use');
+      });
+    }
+
+    function showToast(message, type = 'error') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colorClass =
+        type === 'success' ? 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
+        : type === 'info' ? 'bg-slate-900/95 border-amber-500/50 text-amber-200'
+        : 'bg-rose-950/95 border-rose-500/60 text-rose-200';
+      toast.className = `px-4 py-2 rounded-xl border text-xs sm:text-sm font-medium shadow-2xl backdrop-blur-md transition-all duration-200 text-center ${colorClass}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 220);
+      }, 2200);
+    }
+
+    /* =========================================================
+     * 7. TIMER & CLIPBOARD HELPERS
+     * ========================================================= */
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function startTimer() {
+      stopTimer();
+      state.elapsedSeconds = 0;
+      state.startTimeMs = Date.now();
+      document.getElementById('timer-display').textContent = '00:00';
+      state.timerInterval = setInterval(() => {
+        state.elapsedSeconds = Math.floor((Date.now() - state.startTimeMs) / 1000);
+        document.getElementById('timer-display').textContent = formatTime(state.elapsedSeconds);
+      }, 500);
+    }
+
+    function stopTimer() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+    }
+
+    function copyTextFallback(text, successMsg) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('복사에 실패했습니다.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    /* =========================================================
+     * 8. CORE GAMEPLAY INTERACTIONS
+     * ========================================================= */
+    function initBoardState(targetEq, maxRows) {
+      state.target = targetEq;
+      state.maxRows = maxRows;
+      state.board = Array.from({ length: maxRows }, () => Array(COLS).fill(''));
+      state.evaluations = [];
+      state.currentRow = 0;
+      state.currentCol = 0;
+      state.keyStates = {};
+      state.isGameOver = false;
+      state.isAnimating = false;
+
+      buildBoardDOM();
+      renderBoard();
+      renderKeypad();
+      startTimer();
+    }
+
+    function handleTileClick(r, c) {
+      if (state.isGameOver || state.isAnimating) return;
+      if (r === state.currentRow) {
+        state.currentCol = c;
+        renderBoard();
+      }
+    }
+
+    function handleInputChar(ch) {
+      if (state.isGameOver || state.isAnimating || !VALID_CHARS.has(ch)) return;
+      const row = state.board[state.currentRow];
+      const existingIdx = row.findIndex((c, idx) => c === ch && idx !== state.currentCol);
+      if (existingIdx !== -1) {
+        showToast('같은 숫자나 기호는 한 번만 사용할 수 있습니다.');
+        const existingTile = document.getElementById(`tile-${state.currentRow}-${existingIdx}`);
+        if (existingTile) {
+          existingTile.classList.remove('shake');
+          void existingTile.offsetWidth;
+          existingTile.classList.add('shake');
+        }
+        return;
+      }
+
+      row[state.currentCol] = ch;
+      const tile = document.getElementById(`tile-${state.currentRow}-${state.currentCol}`);
+      tile.classList.remove('pop');
+      void tile.offsetWidth;
+      tile.classList.add('pop');
+
+      if (state.currentCol < COLS - 1) state.currentCol++;
+      renderBoard();
+      renderKeypad();
+    }
+
+    function handleBackspace() {
+      if (state.isGameOver || state.isAnimating) return;
+      const row = state.board[state.currentRow];
+      if (row[state.currentCol] !== '') row[state.currentCol] = '';
+      else if (state.currentCol > 0) {
+        state.currentCol--;
+        row[state.currentCol] = '';
+      }
+      renderBoard();
+      renderKeypad();
+    }
+
+    function handleDelete() {
+      if (state.isGameOver || state.isAnimating) return;
+      state.board[state.currentRow][state.currentCol] = '';
+      renderBoard();
+      renderKeypad();
+    }
+
+    function moveCursor(delta) {
+      if (state.isGameOver || state.isAnimating) return;
+      state.currentCol = Math.max(0, Math.min(COLS - 1, state.currentCol + delta));
+      renderBoard();
+    }
+
+    function shakeCurrentRow() {
+      const rowEl = document.getElementById(`row-${state.currentRow}`);
+      if (!rowEl) return;
+      rowEl.classList.remove('shake');
+      void rowEl.offsetWidth;
+      rowEl.classList.add('shake');
+    }
+
+    function handleSubmit() {
+      if (state.isGameOver || state.isAnimating) return;
+      const guessArr = state.board[state.currentRow];
+      if (guessArr.some(ch => ch === '')) {
+        shakeCurrentRow();
+        showToast('9칸을 모두 입력해주세요.');
+        return;
+      }
+      if (new Set(guessArr).size !== COLS) {
+        shakeCurrentRow();
+        showToast('같은 숫자나 기호는 한 번만 사용할 수 있습니다.');
+        return;
+      }
+
+      const evalRow = evaluateGuess(guessArr.join(''), state.target);
+      state.evaluations.push(evalRow);
+      state.isAnimating = true;
+      const rowIndex = state.currentRow;
+
+      for (let c = 0; c < COLS; c++) {
+        setTimeout(() => {
+          const tile = document.getElementById(`tile-${rowIndex}-${c}`);
+          tile.classList.add('flipping');
+          setTimeout(() => {
+            tile.classList.remove('filled', 'active-cursor');
+            tile.classList.add(`state-${evalRow[c]}`);
+            updateKeyState(guessArr[c], evalRow[c]);
+            renderKeypad();
+          }, 210);
+        }, c * 85);
+      }
+
+      setTimeout(() => {
+        state.isAnimating = false;
+        const won = evalRow.every(s => s === 'green');
+        const failed = !won && state.currentRow + 1 >= state.maxRows;
+
+        if (state.mode === 'multiplayer') {
+          const status = won ? 'won' : failed ? 'failed' : 'playing';
+          const elapsed = Math.floor((Date.now() - state.startTimeMs) / 1000);
+          sendMpProgress(status, state.evaluations.length, elapsed, evalRow);
+        }
+
+        if (won) finishGame(true);
+        else if (failed) finishGame(false);
+        else {
+          state.currentRow++;
+          state.currentCol = 0;
+          renderBoard();
+          renderKeypad();
+        }
+      }, COLS * 85 + 300);
+    }
+
+    function finishGame(won) {
+      state.isGameOver = true;
+      stopTimer();
+      renderBoard();
+      renderKeypad();
+
+      if (state.mode === 'solo') recordSoloStats(won, state.evaluations.length);
+
+      // Build Answer Tiles
+      const ansEl = document.getElementById('result-answer-tiles');
+      ansEl.innerHTML = '';
+      for (const ch of state.target) {
+        const t = document.createElement('div');
+        t.className = 'tile state-green aspect-square text-sm sm:text-base';
+        t.textContent = ch;
+        ansEl.appendChild(t);
+      }
+
+      const badgeEl = document.getElementById('result-badge');
+      const titleEl = document.getElementById('result-title');
+      const statsEl = document.getElementById('result-stats');
+      const primaryBtn = document.getElementById('btn-result-primary');
+
+      if (state.mode === 'multiplayer') {
+        badgeEl.className = won
+          ? 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-1 bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        badgeEl.textContent = won ? '라운드 클리어!' : '도전 실패';
+        titleEl.textContent = won ? 'FINISHED' : 'GAME OVER';
+        renderMultiplayerResultStats();
+        if (mp.isHost) {
+          primaryBtn.textContent = '다음 라운드 설정 (방장)';
+          primaryBtn.disabled = false;
+        } else {
+          primaryBtn.textContent = '대기실로 이동';
+          primaryBtn.disabled = false;
+        }
+      } else {
+        badgeEl.className = won
+          ? 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-1 bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        badgeEl.textContent = won ? '수식 추리 성공' : '도전 실패';
+        titleEl.textContent = won ? 'VICTORY' : 'GAME OVER';
+        statsEl.innerHTML = `
+          <div class="flex items-center justify-around text-center">
+            <div>
+              <div class="text-xs text-slate-400">시도 횟수</div>
+              <div class="text-lg font-bold text-amber-300 font-mono-math">${won ? state.evaluations.length : 'X'}/${state.maxRows}</div>
+            </div>
+            <div class="w-px h-8 bg-slate-700"></div>
+            <div>
+              <div class="text-xs text-slate-400">소요 시간</div>
+              <div class="text-lg font-bold text-slate-100 font-mono-math">${formatTime(state.elapsedSeconds)}</div>
+            </div>
+          </div>
+        `;
+        primaryBtn.textContent = state.mode === 'solo' ? '새 문제 풀기' : '솔로 연습하기';
+        primaryBtn.disabled = false;
+      }
+
+      openModal('modal-result');
+    }
+
+    function handleResultPrimaryAction() {
+      closeModal('modal-result');
+      if (state.mode === 'multiplayer') {
+        openModal('modal-mp-lobby');
+      } else {
+        startSoloMode(state.difficulty);
+      }
+    }
+
+    function copyResultEmoji() {
+      const emojiMap = { green: '🟩', yellow: '🟨', red: '🟥' };
+      const rowsText = state.evaluations.map(r => r.map(s => emojiMap[s]).join('')).join('\n');
+      const label = state.mode === 'daily' ? `오늘의 문제 (${getTodayStr()})`
+        : state.mode === 'seed' ? `시드 [${state.seedCode}]`
+        : state.mode === 'multiplayer' ? `멀티 방 [${mp.roomCode}]`
+        : `솔로 (${state.difficulty === 'hard' ? '하드' : '일반'})`;
+      const score = state.evaluations.length && state.evaluations[state.evaluations.length - 1].every(s => s === 'green')
+        ? `${state.evaluations.length}/${state.maxRows}` : `X/${state.maxRows}`;
+      const text = `DEVIL'S EQUATION | ${label}\n결과: ${score} · ${formatTime(state.elapsedSeconds)}\n${rowsText}`;
+      copyTextFallback(text, '결과 이모지가 클립보드에 복사되었습니다!');
+    }
+
+    /* =========================================================
+     * 9. SOLO / DAILY / SEED MODES
+     * ========================================================= */
+    function getTodayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function setMultiplayerUI(visible) {
+      const desktopLb = document.getElementById('desktop-lb-panel');
+      const mobileBar = document.getElementById('mobile-lb-bar');
+      const roomBadge = document.getElementById('room-code-badge');
+      if (visible) {
+        desktopLb.classList.remove('lg:hidden');
+        desktopLb.classList.add('lg:flex');
+        mobileBar.classList.remove('hidden');
+        roomBadge.classList.remove('hidden');
+        roomBadge.textContent = `ROOM ${mp.roomCode}`;
+      } else {
+        desktopLb.classList.add('lg:hidden');
+        desktopLb.classList.remove('lg:flex');
+        mobileBar.classList.add('hidden');
+        roomBadge.classList.add('hidden');
+      }
+      setTimeout(fitBoardSize, 50);
+    }
+
+    function startSoloMode(difficulty) {
+      if (mp.active) leaveMultiplayerRoom(true);
+      closeModal('modal-mode');
+      state.mode = 'solo';
+      state.difficulty = difficulty;
+      state.seedCode = '';
+      setMultiplayerUI(false);
+      document.getElementById('mode-badge').textContent = difficulty === 'hard' ? '솔로 · 하드(^)' : '솔로 · 일반';
+      const maxRows = difficulty === 'hard' ? 5 : 6;
+      initBoardState(generateEquation(difficulty), maxRows);
+    }
+
+    function startDailyMode() {
+      if (mp.active) leaveMultiplayerRoom(true);
+      closeModal('modal-mode');
+      const today = getTodayStr();
+      state.mode = 'daily';
+      state.difficulty = 'hard';
+      state.seedCode = `DAILY-${today}`;
+      setMultiplayerUI(false);
+      document.getElementById('mode-badge').textContent = `오늘의 문제 · ${today}`;
+      initBoardState(generateEquation('hard', state.seedCode), 6);
+      showToast(`오늘의 문제(${today})가 시작되었습니다!`, 'info');
+    }
+
+    function startSeedMode(code) {
+      if (mp.active) leaveMultiplayerRoom(true);
+      const clean = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!clean) {
+        showToast('유효한 시드 코드를 입력해주세요.');
+        return;
+      }
+      closeModal('modal-mode');
+      state.mode = 'seed';
+      state.difficulty = 'normal';
+      state.seedCode = clean;
+      setMultiplayerUI(false);
+      document.getElementById('mode-badge').textContent = `시드 · ${clean}`;
+      initBoardState(generateEquation('normal', clean), 6);
+      showToast(`시드 [${clean}] 문제가 시작되었습니다!`, 'info');
+    }
+
+    function startSeedModeFromInput() {
+      startSeedMode(document.getElementById('seed-input').value);
+    }
+
+    function createAndShareSeed() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      document.getElementById('seed-input').value = code;
+      const url = `${location.origin}${location.pathname}?seed=${code}`;
+      copyTextFallback(url, `시드 [${code}] 공유 링크가 복사되었습니다!`);
+      startSeedMode(code);
+    }
+
+    /* =========================================================
+     * 10. REALTIME MULTIPLAYER (PeerJS WebRTC P2P)
+     * ========================================================= */
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function getNickname() {
+      let name = document.getElementById('mp-nickname').value.trim();
+      if (!name) name = `플레이어${Math.floor(100 + Math.random() * 900)}`;
+      localStorage.setItem('devils_eq_nick', name);
+      return name;
+    }
+
+    function createMultiplayerRoom() {
+      if (typeof Peer === 'undefined') {
+        showToast('PeerJS 라이브러리를 불러오지 못했습니다.');
+        return;
+      }
+      const statusEl = document.getElementById('mp-entry-status');
+      statusEl.textContent = '방을 생성하는 중...';
+      mp.myName = getNickname();
+      mp.roomCode = generateRoomCode();
+      mp.isHost = true;
+      mp.connections = {};
+      mp.players = {};
+
+      if (mp.peer) mp.peer.destroy();
+      mp.peer = new Peer(PEER_PREFIX + mp.roomCode);
+
+      mp.peer.on('open', (id) => {
+        mp.myId = id;
+        mp.active = true;
+        mp.players[id] = {
+          id, name: mp.myName, isHost: true,
+          status: 'waiting', attempts: 0, time: 0, lastPattern: []
+        };
+        statusEl.textContent = '';
+        closeModal('modal-mp-entry');
+        openLobbyUI();
+        showToast(`방 [${mp.roomCode}]이 생성되었습니다!`, 'success');
+      });
+
+      mp.peer.on('connection', (conn) => {
+        conn.on('data', (data) => handleHostReceive(conn, data));
+        conn.on('close', () => {
+          if (mp.players[conn.peer]) {
+            const leftName = mp.players[conn.peer].name;
+            delete mp.players[conn.peer];
+            delete mp.connections[conn.peer];
+            broadcastState();
+            showToast(`${leftName}님이 퇴장했습니다.`, 'info');
+          }
+        });
+      });
+
+      mp.peer.on('error', (err) => {
+        statusEl.textContent = `연결 오류: ${err.type}`;
+      });
+    }
+
+    function joinMultiplayerRoom() {
+      if (typeof Peer === 'undefined') {
+        showToast('PeerJS 라이브러리를 불러오지 못했습니다.');
+        return;
+      }
+      const code = document.getElementById('mp-room-code-input').value.trim().toUpperCase();
+      if (code.length < 4) {
+        showToast('방 코드를 정확히 입력해주세요.');
+        return;
+      }
+      const statusEl = document.getElementById('mp-entry-status');
+      statusEl.textContent = `방 [${code}]에 연결 중...`;
+      mp.myName = getNickname();
+      mp.roomCode = code;
+      mp.isHost = false;
+
+      if (mp.peer) mp.peer.destroy();
+      mp.peer = new Peer();
+
+      mp.peer.on('open', (id) => {
+        mp.myId = id;
+        const conn = mp.peer.connect(PEER_PREFIX + code, { reliable: true });
+        mp.hostConn = conn;
+
+        conn.on('open', () => {
+          mp.active = true;
+          conn.send({ type: 'join', name: mp.myName });
+          statusEl.textContent = '';
+          closeModal('modal-mp-entry');
+          openLobbyUI();
+          showToast(`방 [${code}]에 참가했습니다!`, 'success');
+        });
+
+        conn.on('data', (data) => handleGuestReceive(data));
+        conn.on('close', () => {
+          if (mp.active) {
+            showToast('방장과의 연결이 종료되었습니다.', 'error');
+            leaveMultiplayerRoom(true);
+          }
+        });
+      });
+
+      mp.peer.on('error', (err) => {
+        statusEl.textContent = `참가 실패: 방 코드를 확인해주세요 (${err.type})`;
+      });
+    }
+
+    function handleHostReceive(conn, data) {
+      if (data.type === 'join') {
+        mp.connections[conn.peer] = conn;
+        mp.players[conn.peer] = {
+          id: conn.peer, name: data.name, isHost: false,
+          status: 'waiting', attempts: 0, time: 0, lastPattern: []
+        };
+        broadcastState();
+        showToast(`${data.name}님이 입장했습니다.`, 'info');
+      } else if (data.type === 'progress') {
+        const p = mp.players[conn.peer];
+        if (p) {
+          p.status = data.status;
+          p.attempts = data.attempts;
+          p.time = data.time;
+          p.lastPattern = data.lastPattern;
+          broadcastState();
+        }
+      }
+    }
+
+    function handleGuestReceive(data) {
+      if (data.type === 'state') {
+        mp.players = data.players;
+        renderLobbyPlayers();
+        renderLiveLeaderboards();
+        if (state.isGameOver && state.mode === 'multiplayer') {
+          renderMultiplayerResultStats();
+        }
+      } else if (data.type === 'start') {
+        startMultiplayerRoundLocal(data.target, data.maxRows, data.difficulty, data.roundNumber);
+      }
+    }
+
+    function broadcastState() {
+      const payload = { type: 'state', players: mp.players };
+      Object.values(mp.connections).forEach(conn => {
+        if (conn.open) conn.send(payload);
+      });
+      renderLobbyPlayers();
+      renderLiveLeaderboards();
+      if (state.isGameOver && state.mode === 'multiplayer') {
+        renderMultiplayerResultStats();
+      }
+    }
+
+    function sendMpProgress(status, attempts, time, lastPattern) {
+      if (mp.isHost) {
+        const me = mp.players[mp.myId];
+        if (me) {
+          me.status = status;
+          me.attempts = attempts;
+          me.time = time;
+          me.lastPattern = lastPattern;
+          broadcastState();
+        }
+      } else if (mp.hostConn && mp.hostConn.open) {
+        mp.hostConn.send({ type: 'progress', status, attempts, time, lastPattern });
+      }
+    }
+
+    function openLobbyUI() {
+      document.getElementById('lobby-room-code').textContent = mp.roomCode;
+      document.getElementById('lobby-host-controls').classList.toggle('hidden', !mp.isHost);
+      document.getElementById('lobby-guest-wait').classList.toggle('hidden', mp.isHost);
+      renderLobbyPlayers();
+      openModal('modal-mp-lobby');
+    }
+
+    function selectHostSource(src) {
+      mp.hostSource = src;
+      ['normal', 'hard', 'custom'].forEach(s => {
+        const btn = document.getElementById(`host-opt-${s}`);
+        if (s === src) {
+          btn.className = 'py-2 rounded-lg text-xs font-semibold border transition bg-amber-500/20 border-amber-400 text-amber-200';
+        } else {
+          btn.className = 'py-2 rounded-lg text-xs font-semibold border transition bg-slate-900 border-slate-700 text-slate-400';
+        }
+      });
+      document.getElementById('host-custom-box').classList.toggle('hidden', src !== 'custom');
+    }
+
+    function hostStartMultiplayerGame() {
+      if (!mp.isHost) return;
+      let targetEq = '';
+      let maxRows = 6;
+      let diff = mp.hostSource === 'hard' ? 'hard' : 'normal';
+
+      if (mp.hostSource === 'custom') {
+        const inputVal = document.getElementById('host-custom-input').value.trim();
+        const check = validateEquation(inputVal);
+        if (!check.valid) {
+          showToast(check.error);
+          return;
+        }
+        targetEq = inputVal;
+        maxRows = 6;
+      } else {
+        targetEq = generateEquation(diff);
+        maxRows = diff === 'hard' ? 5 : 6;
+      }
+
+      mp.roundNumber++;
+      Object.values(mp.players).forEach(p => {
+        p.status = 'playing';
+        p.attempts = 0;
+        p.time = 0;
+        p.lastPattern = [];
+      });
+      broadcastState();
+
+      const startPayload = {
+        type: 'start',
+        target: targetEq,
+        maxRows,
+        difficulty: mp.hostSource,
+        roundNumber: mp.roundNumber
+      };
+      Object.values(mp.connections).forEach(conn => {
+        if (conn.open) conn.send(startPayload);
+      });
+      startMultiplayerRoundLocal(targetEq, maxRows, mp.hostSource, mp.roundNumber);
+    }
+
+    function startMultiplayerRoundLocal(targetEq, maxRows, difficulty, roundNum) {
+      closeModal('modal-mp-lobby');
+      closeModal('modal-result');
+      state.mode = 'multiplayer';
+      state.difficulty = difficulty;
+      setMultiplayerUI(true);
+      document.getElementById('mode-badge').textContent = `멀티 R${roundNum} · ${difficulty === 'hard' ? '하드' : difficulty === 'custom' ? '직접출제' : '일반'}`;
+
+      // 3-2-1 Countdown
+      const overlay = document.getElementById('countdown-overlay');
+      const numEl = document.getElementById('countdown-number');
+      overlay.classList.remove('hidden');
+
+      let count = 3;
+      const tick = () => {
+        numEl.textContent = count > 0 ? count : 'START!';
+        numEl.classList.remove('countdown-anim');
+        void numEl.offsetWidth;
+        numEl.classList.add('countdown-anim');
+        if (count > 0) {
+          count--;
+          setTimeout(tick, 850);
+        } else {
+          setTimeout(() => {
+            overlay.classList.add('hidden');
+            initBoardState(targetEq, maxRows);
+            renderLiveLeaderboards();
+          }, 500);
+        }
+      };
+      tick();
+    }
+
+    function getSortedPlayers() {
+      return Object.values(mp.players).sort((a, b) => {
+        const rank = (s) => (s === 'won' ? 0 : s === 'playing' ? 1 : 2);
+        if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
+        if (a.status === 'won') {
+          if (a.attempts !== b.attempts) return a.attempts - b.attempts;
+          return a.time - b.time;
+        }
+        return b.attempts - a.attempts;
+      });
+    }
+
+    function renderLobbyPlayers() {
+      const list = document.getElementById('lobby-player-list');
+      const players = Object.values(mp.players);
+      document.getElementById('lobby-player-count').textContent = `${players.length}명`;
+      list.innerHTML = players.map(p => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/80 border border-slate-800 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span class="font-semibold text-slate-100">${escapeHtml(p.name)}</span>
+            ${p.id === mp.myId ? '<span class="text-[10px] text-amber-300">(나)</span>' : ''}
+          </div>
+          ${p.isHost ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">방장</span>' : '<span class="text-slate-500 text-[10px]">참가자</span>'}
+        </div>
+      `).join('');
+    }
+
+    function renderPlayerCardHTML(p, idx) {
+      const statusBadge =
+        p.status === 'won' ? `<span class="text-emerald-400 font-bold">성공 · ${p.attempts}회 (${formatTime(p.time)})</span>`
+        : p.status === 'failed' ? `<span class="text-rose-400 font-bold">실패</span>`
+        : `<span class="text-amber-300">${p.attempts}/${state.maxRows} 시도 중</span>`;
+
+      const blocks = Array.from({ length: COLS }, (_, i) => {
+        const color = p.lastPattern && p.lastPattern[i] ? p.lastPattern[i] : '';
+        return `<span class="mini-block ${color}"></span>`;
+      }).join('');
+
+      const highlight = p.id === mp.myId ? 'border-amber-400/50 bg-amber-500/10' : 'border-slate-800 bg-slate-900/75';
+      const medal = idx === 0 && p.status === 'won' ? '🥇' : idx === 1 && p.status === 'won' ? '🥈' : idx === 2 && p.status === 'won' ? '🥉' : `#${idx + 1}`;
+
+      return `
+        <div class="p-2.5 rounded-xl border ${highlight} space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-mono-math text-slate-400 font-bold w-5">${medal}</span>
+              <span class="font-semibold text-slate-100 truncate">${escapeHtml(p.name)}</span>
+            </div>
+            <div class="text-[11px] font-mono-math shrink-0">${statusBadge}</div>
+          </div>
+          <div class="flex items-center gap-1 pl-6">${blocks}</div>
+        </div>
+      `;
+    }
+
+    function renderLiveLeaderboards() {
+      const sorted = getSortedPlayers();
+      const html = sorted.map((p, i) => renderPlayerCardHTML(p, i)).join('');
+      document.getElementById('desktop-lb-list').innerHTML = html;
+      document.getElementById('desktop-lb-count').textContent = `${sorted.length}명`;
+      document.getElementById('mobile-lb-list').innerHTML = html;
+
+      if (sorted.length > 0) {
+        const top = sorted[0];
+        const topText = top.status === 'won'
+          ? `1위 ${top.name} (${top.attempts}회 · ${formatTime(top.time)})`
+          : `참가자 ${sorted.length}명 실시간 대결 중`;
+        document.getElementById('mobile-lb-summary').textContent = topText;
+      }
+    }
+
+    function renderMultiplayerResultStats() {
+      const sorted = getSortedPlayers();
+      document.getElementById('result-stats').innerHTML = `
+        <div class="text-xs font-semibold text-amber-300 mb-2">실시간 최종 순위표</div>
+        <div class="space-y-1.5 max-h-48 overflow-y-auto custom-scroll">
+          ${sorted.map((p, i) => renderPlayerCardHTML(p, i)).join('')}
+        </div>
+      `;
+    }
+
+    function copyInviteLink() {
+      if (!mp.roomCode) return;
+      const url = `${location.origin}${location.pathname}?room=${mp.roomCode}`;
+      copyTextFallback(url, `방 [${mp.roomCode}] 초대 링크가 복사되었습니다!`);
+    }
+
+    function leaveMultiplayerRoom(silent = false) {
+      if (mp.peer) {
+        mp.peer.destroy();
+        mp.peer = null;
+      }
+      mp.active = false;
+      mp.isHost = false;
+      mp.roomCode = '';
+      mp.connections = {};
+      mp.players = {};
+      closeModal('modal-mp-lobby');
+      setMultiplayerUI(false);
+      if (!silent) {
+        showToast('멀티플레이어 방에서 나왔습니다.', 'info');
+        startSoloMode('normal');
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    /* =========================================================
+     * 11. STATS (LOCALSTORAGE) & MODAL HELPERS
+     * ========================================================= */
+    const STATS_KEY = 'devils_equation_stats_v2';
+
+    function loadStats() {
+      try {
+        const raw = localStorage.getItem(STATS_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { played: 0, wins: 0, bestAttempts: null, streak: 0 };
+    }
+
+    function recordSoloStats(won, attempts) {
+      const stats = loadStats();
+      stats.played++;
+      if (won) {
+        stats.wins++;
+        stats.streak++;
+        if (stats.bestAttempts === null || attempts < stats.bestAttempts) stats.bestAttempts = attempts;
+      } else {
+        stats.streak = 0;
+      }
+      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    }
+
+    function openStatsModal() {
+      const s = loadStats();
+      document.getElementById('stat-played').textContent = s.played;
+      document.getElementById('stat-winrate').textContent = s.played ? `${Math.round((s.wins / s.played) * 100)}%` : '0%';
+      document.getElementById('stat-best').textContent = s.bestAttempts !== null ? `${s.bestAttempts}회` : '-';
+      document.getElementById('stat-streak').textContent = s.streak;
+      openModal('modal-stats');
+    }
+
+    function resetStats() {
+      localStorage.setItem(STATS_KEY, JSON.stringify({ played: 0, wins: 0, bestAttempts: null, streak: 0 }));
+      openStatsModal();
+      showToast('전적이 초기화되었습니다.', 'info');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function isAnyModalOpen() {
+      return ['modal-mode', 'modal-mp-entry', 'modal-mp-lobby', 'modal-mobile-lb', 'modal-result', 'modal-rules', 'modal-stats']
+        .some(id => !document.getElementById(id).classList.contains('hidden'));
+    }
+
+    /* =========================================================
+     * 12. EVENT LISTENERS & BOOTSTRAP
+     * ========================================================= */
+    document.addEventListener('keydown', (e) => {
+      if (isAnyModalOpen()) {
+        if (e.key === 'Escape') {
+          ['modal-mode', 'modal-mp-entry', 'modal-mobile-lb', 'modal-rules', 'modal-stats'].forEach(closeModal);
+        }
+        return;
+      }
+      if (VALID_CHARS.has(e.key)) { e.preventDefault(); handleInputChar(e.key); }
+      else if (e.key === 'Backspace') { e.preventDefault(); handleBackspace(); }
+      else if (e.key === 'Delete') { e.preventDefault(); handleDelete(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); moveCursor(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); moveCursor(1); }
+      else if (e.key === 'Enter') { e.preventDefault(); handleSubmit(); }
+    });
+
+    document.getElementById('host-custom-input').addEventListener('input', (e) => {
+      const cleaned = e.target.value.replace(/[^0-9+\-*/^=]/g, '').slice(0, COLS);
+      if (e.target.value !== cleaned) e.target.value = cleaned;
+      const st = document.getElementById('host-custom-status');
+      if (cleaned.length < COLS) {
+        st.textContent = `9칸을 모두 채워주세요 (${cleaned.length}/9)`;
+        st.className = 'text-[11px] text-center text-slate-400';
+      } else {
+        const res = validateEquation(cleaned);
+        st.textContent = res.valid ? '✓ 완벽한 9칸 등식입니다!' : `✗ ${res.error}`;
+        st.className = res.valid ? 'text-[11px] text-center text-emerald-400 font-semibold' : 'text-[11px] text-center text-rose-400';
+      }
+    });
+
+    document.getElementById('room-code-badge').addEventListener('click', copyInviteLink);
+    document.getElementById('btn-multi').addEventListener('click', () => {
+      if (mp.active) openModal('modal-mp-lobby');
+      else openModal('modal-mp-entry');
+    });
+    document.getElementById('btn-stats').addEventListener('click', openStatsModal);
+    document.getElementById('btn-rules').addEventListener('click', () => openModal('modal-rules'));
+    document.getElementById('btn-new-game').addEventListener('click', () => openModal('modal-mode'));
+    window.addEventListener('resize', fitBoardSize);
+
+    window.onload = function () {
+      buildKeypadDOM();
+      document.getElementById('daily-date-label').textContent = getTodayStr();
+      const savedNick = localStorage.getItem('devils_eq_nick');
+      if (savedNick) document.getElementById('mp-nickname').value = savedNick;
+
+      // Parse URL parameters (?room=CODE or ?seed=CODE)
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      const seedParam = params.get('seed');
+
+      if (roomParam) {
+        startSoloMode('normal');
+        document.getElementById('mp-room-code-input').value = roomParam.toUpperCase();
+        openModal('modal-mp-entry');
+      } else if (seedParam) {
+        startSeedMode(seedParam);
+      } else {
+        startSoloMode('normal');
+      }
+    };
+  </script>
+</body>
+</html>
